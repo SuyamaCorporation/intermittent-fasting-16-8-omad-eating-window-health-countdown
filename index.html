@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Intermittent Fasting Timer</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: 'Inter', system-ui, sans-serif; }
+  .ring-bg { fill: none; stroke: #e5e7eb; stroke-width: 12; }
+  .ring-fg { fill: none; stroke-width: 12; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+  .fasting .ring-fg { stroke: #6366f1; }
+  .eating .ring-fg { stroke: #10b981; }
+  .calendar-cell { width: 24px; height: 24px; border-radius: 4px; }
+</style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+<div class="max-w-2xl mx-auto px-4 py-8">
+  <h1 class="text-3xl font-bold text-center mb-1">Intermittent Fasting Timer</h1>
+  <p class="text-gray-400 text-center text-sm mb-8">Track your fasting window and health benefits</p>
+
+  <!-- Protocol Selector -->
+  <div class="bg-gray-800 rounded-2xl p-5 mb-6">
+    <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-3">Protocol</h2>
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4">
+      <button class="protocol-btn active bg-indigo-600 text-white rounded-lg py-2 px-3 text-sm font-medium" data-fast="16" data-eat="8">16:8</button>
+      <button class="protocol-btn bg-gray-700 hover:bg-gray-600 rounded-lg py-2 px-3 text-sm font-medium" data-fast="18" data-eat="6">18:6</button>
+      <button class="protocol-btn bg-gray-700 hover:bg-gray-600 rounded-lg py-2 px-3 text-sm font-medium" data-fast="20" data-eat="4">20:4</button>
+      <button class="protocol-btn bg-gray-700 hover:bg-gray-600 rounded-lg py-2 px-3 text-sm font-medium" data-fast="23" data-eat="1">OMAD</button>
+      <button id="customProtocolBtn" class="protocol-btn bg-gray-700 hover:bg-gray-600 rounded-lg py-2 px-3 text-sm font-medium">Custom</button>
+    </div>
+    <div id="customInputs" class="hidden flex gap-4 mb-4">
+      <label class="flex items-center gap-2 text-sm">Fast hours: <input id="customFast" type="number" min="1" max="23" value="16" class="bg-gray-700 rounded px-2 py-1 w-16 text-white" aria-label="Custom fast hours"></label>
+      <label class="flex items-center gap-2 text-sm">Eat hours: <input id="customEat" type="number" min="1" max="23" value="8" class="bg-gray-700 rounded px-2 py-1 w-16 text-white" aria-label="Custom eat hours"></label>
+    </div>
+    <label class="flex items-center gap-3 text-sm text-gray-300">
+      <span>Eating window start:</span>
+      <input type="time" id="eatStart" value="12:00" class="bg-gray-700 rounded px-3 py-1 text-white" aria-label="Eating window start time">
+    </label>
+  </div>
+
+  <!-- Main Ring -->
+  <div id="mainRing" class="relative flex flex-col items-center mb-6 fasting">
+    <svg width="220" height="220" aria-label="Fasting progress ring" role="img">
+      <circle class="ring-bg" cx="110" cy="110" r="90"/>
+      <circle id="ringFg" class="ring-fg" cx="110" cy="110" r="90"
+        stroke-dasharray="565.49" stroke-dashoffset="565.49"
+        transform="rotate(-90 110 110)"/>
+    </svg>
+    <div class="absolute inset-0 flex flex-col items-center justify-center">
+      <div id="stateLabel" class="text-2xl font-bold tracking-wide">FASTING</div>
+      <div id="timeRemaining" class="text-4xl font-mono font-black mt-1">00:00:00</div>
+      <div id="pctLabel" class="text-gray-400 text-sm mt-1">0% complete</div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="flex justify-center gap-3 mb-6">
+    <button id="startStopBtn" class="bg-indigo-600 hover:bg-indigo-700 px-8 py-3 rounded-xl font-bold text-lg" aria-label="Start fasting">Start Fast</button>
+    <button id="pauseBtn" class="hidden bg-yellow-600 hover:bg-yellow-700 px-6 py-3 rounded-xl font-bold" aria-label="Pause timer">Pause</button>
+    <button id="notifBtn" class="bg-gray-700 hover:bg-gray-600 px-4 py-3 rounded-xl text-sm" aria-label="Enable notifications">🔔 Notify</button>
+  </div>
+
+  <!-- Stats Row -->
+  <div class="grid grid-cols-3 gap-3 mb-6">
+    <div class="bg-gray-800 rounded-xl p-4 text-center">
+      <div class="text-2xl font-bold text-indigo-400" id="streakCount">0</div>
+      <div class="text-xs text-gray-400 mt-1">Day Streak</div>
+    </div>
+    <div class="bg-gray-800 rounded-xl p-4 text-center">
+      <div class="text-2xl font-bold text-green-400" id="autophagy">--</div>
+      <div class="text-xs text-gray-400 mt-1">Autophagy hrs</div>
+    </div>
+    <div class="bg-gray-800 rounded-xl p-4 text-center">
+      <div class="text-2xl font-bold text-purple-400" id="longestStreak">0</div>
+      <div class="text-xs text-gray-400 mt-1">Longest Streak</div>
+    </div>
+  </div>
+
+  <!-- Weekly Stats -->
+  <div class="bg-gray-800 rounded-xl p-4 mb-6">
+    <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-2">This Week</h2>
+    <div class="flex justify-between text-sm">
+      <span class="text-gray-300">Avg fasting: <span id="avgFast" class="text-white font-semibold">--</span></span>
+      <span class="text-gray-300">Completed: <span id="weekCompleted" class="text-white font-semibold">0/7</span></span>
+    </div>
+  </div>
+
+  <!-- Calendar Heatmap -->
+  <div class="bg-gray-800 rounded-xl p-4">
+    <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-3">30-Day History</h2>
+    <div id="heatmap" class="flex flex-wrap gap-1" aria-label="Fasting history heatmap"></div>
+    <div class="flex gap-4 mt-3 text-xs text-gray-500">
+      <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded bg-gray-700"></span>No fast</span>
+      <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded bg-indigo-900"></span>Partial</span>
+      <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded bg-indigo-500"></span>Complete</span>
+    </div>
+  </div>
+</div>
+
+<script>
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let fastHours = 16, eatHours = 8;
+let startTs = null, pausedAt = null, totalPaused = 0, running = false, paused = false;
+let interval = null;
+
+function loadState() {
+  const s = localStorage.getItem('if-timer');
+  if (s) {
+    const d = JSON.parse(s);
+    startTs = d.startTs; pausedAt = d.pausedAt; totalPaused = d.totalPaused || 0;
+    running = d.running; paused = d.paused;
+    fastHours = d.fastHours || 16; eatHours = d.eatHours || 8;
+    document.getElementById('eatStart').value = d.eatStart || '12:00';
+  }
+}
+function saveState() {
+  localStorage.setItem('if-timer', JSON.stringify({
+    startTs, pausedAt, totalPaused, running, paused, fastHours, eatHours,
+    eatStart: document.getElementById('eatStart').value
+  }));
+}
+
+function getHistory() { return JSON.parse(localStorage.getItem('if-history') || '{}'); }
+function saveHistory(h) { localStorage.setItem('if-history', JSON.stringify(h)); }
+
+function logCompletion(hours) {
+  const h = getHistory();
+  const today = new Date().toISOString().slice(0,10);
+  h[today] = { completed: hours >= fastHours, hours };
+  saveHistory(h);
+  renderHeatmap();
+  computeStreak();
+}
+
+function renderHeatmap() {
+  const h = getHistory();
+  const container = document.getElementById('heatmap');
+  const days = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    days.push(d.toISOString().slice(0,10));
+  }
+  container.innerHTML = days.map(day => {
+    const entry = h[day];
+    let cls = 'bg-gray-700';
+    if (entry) cls = entry.completed ? 'bg-indigo-500' : 'bg-indigo-900';
+    return `<div class="calendar-cell ${cls}" title="${escapeHtml(day)}" role="cell" aria-label="${escapeHtml(day)}: ${entry ? (entry.completed ? 'completed' : 'partial') : 'no fast'}"></div>`;
+  }).join('');
+}
+
+function computeStreak() {
+  const h = getHistory();
+  let streak = 0, longest = 0, cur = 0;
+  const days = []; for (let i = 0; i < 30; i++) { const d = new Date(); d.setDate(d.getDate()-i); days.push(d.toISOString().slice(0,10)); }
+  for (const d of days) {
+    if (h[d] && h[d].completed) { streak++; } else break;
+  }
+  const allDays = Object.keys(h).sort();
+  for (const d of allDays) { if (h[d] && h[d].completed) { cur++; longest = Math.max(longest, cur); } else cur = 0; }
+  document.getElementById('streakCount').textContent = streak;
+  document.getElementById('longestStreak').textContent = longest;
+
+  // Weekly stats
+  const week = []; for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate()-i); week.push(d.toISOString().slice(0,10)); }
+  const done = week.filter(d => h[d] && h[d].completed).length;
+  const totalH = week.reduce((s, d) => s + (h[d] ? h[d].hours : 0), 0);
+  document.getElementById('weekCompleted').textContent = `${done}/7`;
+  document.getElementById('avgFast').textContent = done > 0 ? `${(totalH/week.length).toFixed(1)}h` : '--';
+}
+
+function fmt(secs) {
+  if (secs < 0) secs = 0;
+  const h = Math.floor(secs/3600), m = Math.floor((secs%3600)/60), s = secs%60;
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+function tick() {
+  if (!running || paused) return;
+  const now = Date.now();
+  const elapsed = (now - startTs - totalPaused) / 1000;
+  const fastSecs = fastHours * 3600;
+  const totalSecs = (fastHours + eatHours) * 3600;
+
+  let state, timeLeft, pct;
+  if (elapsed < fastSecs) {
+    state = 'FASTING'; timeLeft = fastSecs - elapsed; pct = elapsed / fastSecs;
+    document.getElementById('mainRing').className = 'relative flex flex-col items-center mb-6 fasting';
+    // autophagy (starts ~16-18h in)
+    const autoStart = 16 * 3600;
+    if (elapsed >= autoStart) {
+      document.getElementById('autophagy').textContent = `+${((elapsed - autoStart)/3600).toFixed(1)}h`;
+    } else {
+      document.getElementById('autophagy').textContent = `~${((autoStart - elapsed)/3600).toFixed(1)}h`;
+    }
+  } else if (elapsed < totalSecs) {
+    state = 'EATING'; timeLeft = totalSecs - elapsed; pct = (elapsed - fastSecs) / (eatHours * 3600);
+    document.getElementById('mainRing').className = 'relative flex flex-col items-center mb-6 eating';
+    document.getElementById('autophagy').textContent = '--';
+  } else {
+    // Cycle complete
+    logCompletion(fastHours);
+    startTs = now; totalPaused = 0;
+    return;
+  }
+
+  document.getElementById('stateLabel').textContent = state;
+  document.getElementById('timeRemaining').textContent = fmt(Math.round(timeLeft));
+  document.getElementById('pctLabel').textContent = `${Math.round(pct*100)}% complete`;
+
+  const circumference = 565.49;
+  const offset = circumference - pct * circumference;
+  document.getElementById('ringFg').style.strokeDashoffset = offset;
+  saveState();
+}
+
+function startFast() {
+  startTs = Date.now(); totalPaused = 0; pausedAt = null;
+  running = true; paused = false;
+  document.getElementById('startStopBtn').textContent = 'End Fast';
+  document.getElementById('startStopBtn').className = 'bg-red-600 hover:bg-red-700 px-8 py-3 rounded-xl font-bold text-lg';
+  document.getElementById('pauseBtn').classList.remove('hidden');
+  if (!interval) interval = setInterval(tick, 1000);
+  saveState();
+}
+function endFast() {
+  if (startTs) {
+    const elapsed = (Date.now() - startTs - totalPaused) / 3600000;
+    logCompletion(Math.min(elapsed, fastHours));
+  }
+  running = false; paused = false; startTs = null; totalPaused = 0;
+  clearInterval(interval); interval = null;
+  document.getElementById('startStopBtn').textContent = 'Start Fast';
+  document.getElementById('startStopBtn').className = 'bg-indigo-600 hover:bg-indigo-700 px-8 py-3 rounded-xl font-bold text-lg';
+  document.getElementById('pauseBtn').classList.add('hidden');
+  document.getElementById('stateLabel').textContent = 'FASTING';
+  document.getElementById('timeRemaining').textContent = fmt(fastHours * 3600);
+  document.getElementById('pctLabel').textContent = '0% complete';
+  document.getElementById('ringFg').style.strokeDashoffset = '565.49';
+  document.getElementById('autophagy').textContent = '--';
+  saveState();
+}
+
+document.getElementById('startStopBtn').addEventListener('click', () => {
+  if (!running) startFast(); else endFast();
+});
+document.getElementById('pauseBtn').addEventListener('click', () => {
+  if (!paused) {
+    paused = true; pausedAt = Date.now();
+    document.getElementById('pauseBtn').textContent = 'Resume';
+    document.getElementById('pauseBtn').className = 'bg-green-600 hover:bg-green-700 px-6 py-3 rounded-xl font-bold';
+  } else {
+    totalPaused += Date.now() - pausedAt; pausedAt = null;
+    paused = false;
+    document.getElementById('pauseBtn').textContent = 'Pause';
+    document.getElementById('pauseBtn').className = 'bg-yellow-600 hover:bg-yellow-700 px-6 py-3 rounded-xl font-bold';
+  }
+  saveState();
+});
+
+document.querySelectorAll('.protocol-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.protocol-btn').forEach(b => { b.className = 'protocol-btn bg-gray-700 hover:bg-gray-600 rounded-lg py-2 px-3 text-sm font-medium'; });
+    btn.className = 'protocol-btn active bg-indigo-600 text-white rounded-lg py-2 px-3 text-sm font-medium';
+    if (btn.id === 'customProtocolBtn') {
+      document.getElementById('customInputs').classList.remove('hidden');
+    } else {
+      document.getElementById('customInputs').classList.add('hidden');
+      fastHours = +btn.dataset.fast; eatHours = +btn.dataset.eat;
+      if (!running) document.getElementById('timeRemaining').textContent = fmt(fastHours * 3600);
+    }
+  });
+});
+
+document.getElementById('notifBtn').addEventListener('click', () => {
+  if ('Notification' in window) {
+    Notification.requestPermission().then(perm => {
+      document.getElementById('notifBtn').textContent = perm === 'granted' ? '🔔 On' : '🔕 Off';
+    });
+  }
+});
+
+loadState();
+renderHeatmap();
+computeStreak();
+if (running && !paused) {
+  document.getElementById('startStopBtn').textContent = 'End Fast';
+  document.getElementById('startStopBtn').className = 'bg-red-600 hover:bg-red-700 px-8 py-3 rounded-xl font-bold text-lg';
+  document.getElementById('pauseBtn').classList.remove('hidden');
+  interval = setInterval(tick, 1000);
+  tick();
+} else {
+  document.getElementById('timeRemaining').textContent = fmt(fastHours * 3600);
+}
+</script>
+</body>
+</html>
